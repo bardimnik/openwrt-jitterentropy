@@ -70,7 +70,9 @@ jobs:
       - name: Download and unpack the OpenWrt SDK
         run: |
           url="https://downloads.openwrt.org/releases/${OPENWRT_VERSION}/targets/${{ matrix.target }}/${{ matrix.sdk }}"
-          curl -fsSL --retry 3 -o sdk.tar.zst "$url"
+          # The cache of the download server may hold a stale "not found" answer
+          # for a freshly published archive; the header makes it ask the origin.
+          curl -fsSL --retry 3 --retry-all-errors -H 'Cache-Control: no-cache' -o sdk.tar.zst "$url"
           echo "${{ matrix.sha256 }}  sdk.tar.zst" | sha256sum -c -
           mkdir sdk
           tar --use-compress-program=unzstd -xf sdk.tar.zst -C sdk --strip-components=1
