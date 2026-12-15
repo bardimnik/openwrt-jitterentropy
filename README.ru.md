@@ -15,16 +15,16 @@
 Скачайте подходящий `.apk` из [релиза v1.3.2-r1](https://github.com/bardimnik/openwrt-jitterentropy/releases/tag/v1.3.2-r1). SHA256:
 
 ```
-03da974cd33304559c4bea5202bcf25b0dcd5bd65257be262d3ec2c105ffbcd1  jitterentropy-1.3.2-r1-aarch64_cortex-a53.apk
-65dc8eec7333621fdfce3276e672d687892b3dab6757579b6d642dda580618de  jitterentropy-1.3.2-r1-arm_cortex-a15_neon-vfpv4.apk
-0a449ab562925d1d3670f12c96a316ef0216b85772699dd64f96624727335ec3  jitterentropy-1.3.2-r1-mipsel_24kc.apk
-81b57ad75faf81782d8d673d6a11fc3bb2db520ed257c0af1ea49879159aba97  jitterentropy-1.3.2-r1-x86_64.apk
+537a2a757d8bd1acb07f27e5ac57c32dd983c782e2124d1e3c7039d50b2a6e2d  jitterentropy-1.3.2-r1-aarch64_cortex-a53.apk
+61eb7c7a9bb0538efd848067163c20929d2a01b490372fb9227c46ecf87c9534  jitterentropy-1.3.2-r1-arm_cortex-a15_neon-vfpv4.apk
+d4cec8c9b1d39418df95a150e1c446af285bb5f2fe2a792a12588cacb9ac33a9  jitterentropy-1.3.2-r1-mipsel_24kc.apk
+756e1d6873cd80b0f8446e38a9da1234c221eed201251cbaf750dcb89cbf2e78  jitterentropy-1.3.2-r1-x86_64.apk
 ```
 
 ### Переносимость
 
-Сам пакет архитектурно нейтрален: в Makefile нет архитектурно-
-специфичного кода, а `jitterentropy-rngd` написан на чистом C и
+Сам пакет архитектурно нейтрален: в Makefile нет
+архитектурно-специфичного кода, а `jitterentropy-rngd` написан на чистом C и
 использует только `clock_gettime()` в качестве источника энтропии.
 Его можно собрать для любого target OpenWrt (arm, aarch64, mips, x86,
 ...) соответствующим SDK.
@@ -35,6 +35,10 @@
 Jitter RNG могут не проходить. На таких платформах увеличьте частоту
 передискретизации опцией `-o`; если health-тесты продолжают падать,
 Jitter RNG не сможет предоставлять энтропию на этом железе.
+
+Init-скрипт жёстко задаёт флаги демона (`-v -s --exit-on-error`);
+чтобы их подобрать (например, добавить `-o N`), отредактируйте
+`/etc/init.d/jitterentropy` и перезапустите сервис.
 
 ## Описание
 
@@ -60,7 +64,7 @@ Jitter RNG не сможет предоставлять энтропию на э
 | `-f`, `--flags` *ФЛАГИ* | Указать флаги выделения Jitter RNG (см. `jitterentropy(3)`). |
 | `-o`, `--osr` *OSR* | Указать частоту передискретизации (см. `jitterentropy(3)`). |
 | `--status` | Вывести состояние Jitter RNG (API `jent_status`). |
-| `--exit-on-error` | Завершаться при любой ошибке (отрицательный код возврата errno), чтобы procd мог перезапустить демон. |
+| `--exit-on-error` | Завершаться при любой ошибке (код возврата равен значению errno), чтобы procd мог перезапустить демон. |
 
 ## Заметки
 
@@ -83,10 +87,12 @@ make package/jitterentropy/{clean,compile}
 Полученный `.apk` устанавливается так:
 
 ```sh
-apk add --allow-untrusted jitterentropy-1.3.2-r1.apk
+apk add --allow-untrusted jitterentropy-1.3.2-r1-x86_64.apk
 /etc/init.d/jitterentropy enable
 /etc/init.d/jitterentropy start
 ```
+
+Замените `-x86_64 на суффикс архитектуры вашего target (`aarch64_cortex-a53`, `arm_cortex-a15_neon-vfpv4`, `mipsel_24kc`, ...).
 
 ## Ссылки
 

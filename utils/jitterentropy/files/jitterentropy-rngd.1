@@ -106,7 +106,7 @@ when allocating the Jitter RNG.
 \fB\-\-status\fR
 returns the Jitter RNG status output from the
 .IR jitterentropy(3)
-libbrary API of
+library API of
 .IR jent_status .
 To make sure this output is helpful,
 all other parameters should be also set identically to the
@@ -114,7 +114,7 @@ runtime invocation of the daemon.
 .TP
 \fB\-\-exit-on-error\fR
 cause the daemon to exit on any error it encounters (the exit code
-is negative and equals errno). This allows a wrapping monitor, such
+equals the errno value). This allows a wrapping monitor, such
 as procd in OpenWrt, to restart the daemon on a fatal error.
 .PP
 .SH NOTES

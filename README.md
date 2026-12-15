@@ -15,10 +15,10 @@ An OpenWrt package that adds the [JitterEntropy RNG](https://github.com/smueller
 Download the matching `.apk` from the [v1.3.2-r1 release](https://github.com/bardimnik/openwrt-jitterentropy/releases/tag/v1.3.2-r1). SHA256:
 
 ```
-03da974cd33304559c4bea5202bcf25b0dcd5bd65257be262d3ec2c105ffbcd1  jitterentropy-1.3.2-r1-aarch64_cortex-a53.apk
-65dc8eec7333621fdfce3276e672d687892b3dab6757579b6d642dda580618de  jitterentropy-1.3.2-r1-arm_cortex-a15_neon-vfpv4.apk
-0a449ab562925d1d3670f12c96a316ef0216b85772699dd64f96624727335ec3  jitterentropy-1.3.2-r1-mipsel_24kc.apk
-81b57ad75faf81782d8d673d6a11fc3bb2db520ed257c0af1ea49879159aba97  jitterentropy-1.3.2-r1-x86_64.apk
+537a2a757d8bd1acb07f27e5ac57c32dd983c782e2124d1e3c7039d50b2a6e2d  jitterentropy-1.3.2-r1-aarch64_cortex-a53.apk
+61eb7c7a9bb0538efd848067163c20929d2a01b490372fb9227c46ecf87c9534  jitterentropy-1.3.2-r1-arm_cortex-a15_neon-vfpv4.apk
+d4cec8c9b1d39418df95a150e1c446af285bb5f2fe2a792a12588cacb9ac33a9  jitterentropy-1.3.2-r1-mipsel_24kc.apk
+756e1d6873cd80b0f8446e38a9da1234c221eed201251cbaf750dcb89cbf2e78  jitterentropy-1.3.2-r1-x86_64.apk
 ```
 
 ### Portability
@@ -35,6 +35,10 @@ instruction-timing jitter is too small or deterministic) the Jitter RNG
 health tests may fail. On such platforms increase the oversampling rate
 with the `-o` option; if health tests keep failing, the Jitter RNG
 cannot provide entropy on that hardware at all.
+
+The init script hardcodes the daemon flags (`-v -s --exit-on-error`);
+to tune them (e.g. add `-o N`), edit `/etc/init.d/jitterentropy` and
+restart the service.
 
 ## Description
 
@@ -60,7 +64,7 @@ In addition, `jitterentropy-rngd` injects 256 bits of entropy every 10 minutes u
 | `-f`, `--flags` *FLAGS* | Specify Jitter RNG allocation flags (see `jitterentropy(3)`). |
 | `-o`, `--osr` *OSR* | Specify oversampling rate (see `jitterentropy(3)`). |
 | `--status` | Print Jitter RNG status (`jent_status` API). |
-| `--exit-on-error` | Exit on any error (negative errno exit code) so procd can restart the daemon. |
+| `--exit-on-error` | Exit on any error (exit code equals the errno value) so procd can restart the daemon. |
 
 ## Notes
 
@@ -83,10 +87,12 @@ make package/jitterentropy/{clean,compile}
 The resulting `.apk` is installed with:
 
 ```sh
-apk add --allow-untrusted jitterentropy-1.3.2-r1.apk
+apk add --allow-untrusted jitterentropy-1.3.2-r1-x86_64.apk
 /etc/init.d/jitterentropy enable
 /etc/init.d/jitterentropy start
 ```
+
+Replace `-x86_64` with the arch suffix of your target (`aarch64_cortex-a53`, `arm_cortex-a15_neon-vfpv4`, `mipsel_24kc`, ...).
 
 ## References
 
