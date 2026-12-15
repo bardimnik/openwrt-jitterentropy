@@ -37,6 +37,16 @@ mkdir -p "$out"
 sdk=$(cd "$sdk" && pwd)
 out=$(cd "$out" && pwd)
 
+# file(1) prints the bytes of a non-ASCII path as octal escapes. The rstrip.sh of
+# the SDK then hands sstrip a path that does not exist, the error is not
+# reported, and the binaries in the package stay unstripped.
+case "$sdk" in
+*[![:ascii:]]*)
+	echo "warning: the SDK path contains characters outside ASCII: $sdk" >&2
+	echo "warning: the SDK will not strip the binaries it builds there; build packages for a release from an ASCII-only path" >&2
+	;;
+esac
+
 rm -rf "$sdk/package/jitterentropy"
 cp -r "$package" "$sdk/package/jitterentropy"
 
