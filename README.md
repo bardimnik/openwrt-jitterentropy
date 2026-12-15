@@ -12,13 +12,13 @@ An OpenWrt package that adds the [JitterEntropy RNG](https://github.com/smueller
 
 ### Prebuilt packages
 
-Download the matching `.apk` from the [v1.3.2-r1 release](https://github.com/bardimnik/openwrt-jitterentropy/releases/tag/v1.3.2-r1). SHA256:
+Download the matching `.apk` from the [v1.3.2-r2 release](https://github.com/bardimnik/openwrt-jitterentropy/releases/tag/v1.3.2-r2). SHA256:
 
 ```
-537a2a757d8bd1acb07f27e5ac57c32dd983c782e2124d1e3c7039d50b2a6e2d  jitterentropy-1.3.2-r1-aarch64_cortex-a53.apk
-61eb7c7a9bb0538efd848067163c20929d2a01b490372fb9227c46ecf87c9534  jitterentropy-1.3.2-r1-arm_cortex-a15_neon-vfpv4.apk
-d4cec8c9b1d39418df95a150e1c446af285bb5f2fe2a792a12588cacb9ac33a9  jitterentropy-1.3.2-r1-mipsel_24kc.apk
-756e1d6873cd80b0f8446e38a9da1234c221eed201251cbaf750dcb89cbf2e78  jitterentropy-1.3.2-r1-x86_64.apk
+6b3075ab6d7d248880576e2ae82a57d277a60202e93fe0736abe83fe589d8843  jitterentropy-1.3.2-r2-aarch64_cortex-a53.apk
+92e0f5a34b96356111791a418dd8fc195dac4dee4ad22f500a811915366ce4d9  jitterentropy-1.3.2-r2-arm_cortex-a15_neon-vfpv4.apk
+107fb728f26a854d9aa3b83afc4344bfabadd4db77c92e13956ddb924ad8290a  jitterentropy-1.3.2-r2-mipsel_24kc.apk
+555f4411d57e8d6e9bab7c02ca116830d935cef73e4a08ae8b0a56359f756cdc  jitterentropy-1.3.2-r2-x86_64.apk
 ```
 
 ### Portability
@@ -87,7 +87,7 @@ make package/jitterentropy/{clean,compile}
 The resulting `.apk` is installed with:
 
 ```sh
-apk add --allow-untrusted jitterentropy-1.3.2-r1-x86_64.apk
+apk add --allow-untrusted jitterentropy-1.3.2-r2-x86_64.apk
 /etc/init.d/jitterentropy enable
 /etc/init.d/jitterentropy start
 ```
