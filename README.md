@@ -12,14 +12,7 @@ An OpenWrt package that adds the [JitterEntropy RNG](https://github.com/smueller
 
 ### Prebuilt packages
 
-Download the matching `.apk` from the [v1.3.2-r2 release](https://github.com/bardimnik/openwrt-jitterentropy/releases/tag/v1.3.2-r2). SHA256:
-
-```
-6b3075ab6d7d248880576e2ae82a57d277a60202e93fe0736abe83fe589d8843  jitterentropy-1.3.2-r2-aarch64_cortex-a53.apk
-92e0f5a34b96356111791a418dd8fc195dac4dee4ad22f500a811915366ce4d9  jitterentropy-1.3.2-r2-arm_cortex-a15_neon-vfpv4.apk
-107fb728f26a854d9aa3b83afc4344bfabadd4db77c92e13956ddb924ad8290a  jitterentropy-1.3.2-r2-mipsel_24kc.apk
-555f4411d57e8d6e9bab7c02ca116830d935cef73e4a08ae8b0a56359f756cdc  jitterentropy-1.3.2-r2-x86_64.apk
-```
+Download the matching `.apk` from the [v1.3.2-r2 release](https://github.com/bardimnik/openwrt-jitterentropy/releases/tag/v1.3.2-r2). The SHA256 checksums are in the `SHA256SUMS` file attached to the release. The packages are not signed, so install them with `--allow-untrusted`.
 
 ### Portability
 
@@ -78,11 +71,13 @@ In addition, `jitterentropy-rngd` injects 256 bits of entropy every 10 minutes u
 
 ## Installation
 
-Build against the OpenWrt SDK (25.12 tested):
+To build the package yourself, unpack the OpenWrt SDK (25.12 tested) and run:
 
 ```sh
-make package/jitterentropy/{clean,compile}
+scripts/build-package.sh --sdk /path/to/sdk --out dist
 ```
+
+GitHub Actions runs the same script for the architectures listed above.
 
 The resulting `.apk` is installed with:
 
