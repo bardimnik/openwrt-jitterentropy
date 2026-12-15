@@ -1,0 +1,178 @@
+# Builds the jitterentropy package for several architectures with the official
+# OpenWrt SDKs. The build itself is done by scripts/build-package.sh.
+#
+# - Push to main and pull requests: the packages are built and attached to the
+#   workflow run as an artifact.
+# - Push of a "v*" tag: the packages and SHA256SUMS are also attached to a draft
+#   GitHub release. Publishing the release is done by hand.
+#
+# OPENWRT_VERSION and the checksum of each SDK archive are pinned below and must
+# be changed together. The checksums are the ones published next to the archives
+# at https://downloads.openwrt.org/releases/<version>/targets/<target>/sha256sums
+#
+# The packages stay unsigned unless the repository secret APK_SIGNING_KEY holds a
+# private key (EC P-256, PEM). The matching public key then has to be installed on
+# the target system, as a file in /etc/apk/keys/.
+name: Build packages
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  OPENWRT_VERSION: "25.12.6"
+
+jobs:
+  build:
+    name: Build ${{ matrix.label }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: x86_64
+            target: x86/64
+            sdk: openwrt-sdk-25.12.6-x86-64_gcc-14.3.0_musl.Linux-x86_64.tar.zst
+            sha256: 1864152619092e781fa36a401960c8e9ae42d6a364c44ee5f0b197ca5f3c0fcc
+          - label: aarch64_cortex-a53
+            target: mediatek/filogic
+            sdk: openwrt-sdk-25.12.6-mediatek-filogic_gcc-14.3.0_musl.Linux-x86_64.tar.zst
+            sha256: 1c04ac47bdfc361d6aab299eb520d570e368013dedcb8d29cf39dc7168ae642e
+          - label: arm_cortex-a15_neon-vfpv4
+            target: armsr/armv7
+            sdk: openwrt-sdk-25.12.6-armsr-armv7_gcc-14.3.0_musl_eabi.Linux-x86_64.tar.zst
+            sha256: b29c5b96d757c3518a4f4df18e3187e16de618381625847b8874461935358179
+          - label: mipsel_24kc
+            target: ramips/mt7621
+            sdk: openwrt-sdk-25.12.6-ramips-mt7621_gcc-14.3.0_musl.Linux-x86_64.tar.zst
+            sha256: e4e3f25962ddf3ed55207fed456ecd1d6e55f3482c976b3183a640df6ef0adf0
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install build prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential gawk libncurses-dev zlib1g-dev zstd file rsync gettext unzip bzip2 wget which
+
+      - name: Download and unpack the OpenWrt SDK
+        run: |
+          url="https://downloads.openwrt.org/releases/${OPENWRT_VERSION}/targets/${{ matrix.target }}/${{ matrix.sdk }}"
+          curl -fsSL --retry 3 -o sdk.tar.zst "$url"
+          echo "${{ matrix.sha256 }}  sdk.tar.zst" | sha256sum -c -
+          mkdir sdk
+          tar --use-compress-program=unzstd -xf sdk.tar.zst -C sdk --strip-components=1
+          rm sdk.tar.zst
+
+      - name: Build the package
+        run: scripts/build-package.sh --sdk sdk --out out
+
+      - name: Sign the packages
+        env:
+          APK_SIGNING_KEY: ${{ secrets.APK_SIGNING_KEY }}
+        run: |
+          if [ -z "$APK_SIGNING_KEY" ]; then
+            echo "APK_SIGNING_KEY is not set; the packages stay unsigned."
+            exit 0
+          fi
+          umask 077
+          printf '%s\n' "$APK_SIGNING_KEY" > "$RUNNER_TEMP/signing-key.pem"
+          scripts/sign-packages.sh --sdk sdk --key "$RUNNER_TEMP/signing-key.pem" out/*.apk
+          rm -f "$RUNNER_TEMP/signing-key.pem"
+
+      - name: Show the result
+        run: ls -l out && sha256sum out/*.apk
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pkg-${{ matrix.label }}
+          path: out/
+          if-no-files-found: error
+
+  collect:
+    name: Collect packages
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: pkg-*
+          path: dist
+          merge-multiple: true
+
+      - name: Write checksums
+        working-directory: dist
+        run: |
+          ls -l
+          sha256sum *.apk > SHA256SUMS
+          cat SHA256SUMS
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: jitterentropy-packages
+          path: dist/
+          if-no-files-found: error
+
+  release:
+    name: Draft release
+    needs: collect
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      SIGNED: ${{ secrets.APK_SIGNING_KEY != '' }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: jitterentropy-packages
+          path: dist
+
+      - name: Attach the packages to a draft release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+          COMMIT: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          version=$(ls dist/*.apk | sed -nE 's|.*/jitterentropy-([0-9][0-9A-Za-z.~]*-r[0-9]+)-.*\.apk$|\1|p' | head -n 1)
+          [ -n "$version" ] || { echo "cannot read the package version from dist/" >&2; exit 1; }
+          if [ "$SIGNED" = "true" ]; then
+            signature="signed; the public key has to be in /etc/apk/keys/ on the target"
+          else
+            signature="not signed; install them with --allow-untrusted"
+          fi
+          {
+            echo "jitterentropy-rngd $version for OpenWrt ${OPENWRT_VERSION%.*}, built by GitHub Actions from tag \`$TAG\` (commit \`$COMMIT\`) with the official OpenWrt ${OPENWRT_VERSION} SDKs."
+            echo
+            echo "The checksums are in the \`SHA256SUMS\` file. The packages are $signature."
+            echo
+            echo "This workflow does not test the packages on hardware."
+          } > notes.md
+          cat notes.md
+
+          if gh release view "$TAG" --json isDraft --jq .isDraft > state 2>/dev/null; then
+            if [ "$(cat state)" != "true" ]; then
+              echo "The release for $TAG is already published; its assets are left untouched." >&2
+              exit 1
+            fi
+            # A re-run on the same tag: replace the assets, keep the notes as edited.
+            gh release upload "$TAG" dist/*.apk dist/SHA256SUMS --clobber
+          else
+            gh release create "$TAG" --verify-tag --draft \
+              --title "jitterentropy $version (OpenWrt ${OPENWRT_VERSION%.*})" \
+              --notes-file notes.md dist/*.apk dist/SHA256SUMS
+          fi
