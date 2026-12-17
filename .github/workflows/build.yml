@@ -4,7 +4,8 @@
 # - Push to main and pull requests: the packages are built and attached to the
 #   workflow run as an artifact.
 # - Push of a "v*" tag: the packages and SHA256SUMS are also attached to a draft
-#   GitHub release. Publishing the release is done by hand.
+#   GitHub release. Publishing the release is done by hand. The tag has to be
+#   "v" followed by the version of the package.
 #
 # OPENWRT_VERSION and the checksum of each SDK archive are pinned below and must
 # be changed together. The checksums are the ones published next to the archives
@@ -22,6 +23,13 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      allow_tag_mismatch:
+        description: >-
+          Run the release job for a "v*" tag whose name is not "v" plus the
+          package version. Meant for tests with a throwaway tag.
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -37,6 +45,7 @@ jobs:
   build:
     name: Build ${{ matrix.label }}
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -72,7 +81,8 @@ jobs:
           url="https://downloads.openwrt.org/releases/${OPENWRT_VERSION}/targets/${{ matrix.target }}/${{ matrix.sdk }}"
           # The cache of the download server may hold a stale "not found" answer
           # for a freshly published archive; the header makes it ask the origin.
-          curl -fsSL --retry 3 --retry-all-errors -H 'Cache-Control: no-cache' -o sdk.tar.zst "$url"
+          curl -fsSL --retry 3 --retry-all-errors --connect-timeout 20 --max-time 600 \
+            -H 'Cache-Control: no-cache' -o sdk.tar.zst "$url"
           echo "${{ matrix.sha256 }}  sdk.tar.zst" | sha256sum -c -
           mkdir sdk
           tar --use-compress-program=unzstd -xf sdk.tar.zst -C sdk --strip-components=1
@@ -83,16 +93,26 @@ jobs:
 
       - name: Sign the packages
         env:
-          APK_SIGNING_KEY: ${{ secrets.APK_SIGNING_KEY }}
+          # Not on pull requests: their code runs in this job and would read the key.
+          APK_SIGNING_KEY: ${{ github.event_name != 'pull_request' && secrets.APK_SIGNING_KEY || '' }}
         run: |
           if [ -z "$APK_SIGNING_KEY" ]; then
             echo "APK_SIGNING_KEY is not set; the packages stay unsigned."
             exit 0
           fi
+          key="$RUNNER_TEMP/signing-key.pem"
+          trap 'rm -f "$key"' EXIT
           umask 077
-          printf '%s\n' "$APK_SIGNING_KEY" > "$RUNNER_TEMP/signing-key.pem"
-          scripts/sign-packages.sh --sdk sdk --key "$RUNNER_TEMP/signing-key.pem" out/*.apk
-          rm -f "$RUNNER_TEMP/signing-key.pem"
+          printf '%s\n' "$APK_SIGNING_KEY" > "$key"
+          scripts/sign-packages.sh --sdk sdk --key "$key" out/*.apk
+
+      - name: Record whether the packages are signed
+        env:
+          APK_SIGNING_KEY: ${{ github.event_name != 'pull_request' && secrets.APK_SIGNING_KEY || '' }}
+        run: |
+          # The release job goes by this marker, not by the secret: after a partial
+          # re-run the packages and the secret may no longer agree.
+          if [ -n "$APK_SIGNING_KEY" ]; then echo yes; else echo no; fi > "out/SIGNED-${{ matrix.label }}"
 
       - name: Show the result
         run: ls -l out && sha256sum out/*.apk
@@ -102,11 +122,14 @@ jobs:
           name: pkg-${{ matrix.label }}
           path: out/
           if-no-files-found: error
+          # Makes "re-run failed jobs" work when this job got this far last time.
+          overwrite: true
 
   collect:
     name: Collect packages
     needs: build
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - uses: actions/download-artifact@v8
         with:
@@ -126,16 +149,18 @@ jobs:
           name: jitterentropy-packages
           path: dist/
           if-no-files-found: error
+          overwrite: true
 
   release:
     name: Draft release
     needs: collect
-    if: github.ref_type == 'tag'
+    if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     permissions:
       contents: write
     env:
-      SIGNED: ${{ secrets.APK_SIGNING_KEY != '' }}
+      ALLOW_TAG_MISMATCH: ${{ inputs.allow_tag_mismatch }}
     steps:
       - uses: actions/download-artifact@v8
         with:
@@ -150,15 +175,40 @@ jobs:
           COMMIT: ${{ github.sha }}
         run: |
           set -euo pipefail
-          version=$(ls dist/*.apk | sed -nE 's|.*/jitterentropy-([0-9][0-9A-Za-z.~]*-r[0-9]+)-.*\.apk$|\1|p' | head -n 1)
-          [ -n "$version" ] || { echo "cannot read the package version from dist/" >&2; exit 1; }
-          if [ "$SIGNED" = "true" ]; then
-            signature="signed; the public key has to be in /etc/apk/keys/ on the target"
+
+          # Exactly one package version is expected, and the tag has to be "v" plus
+          # that version, so that nobody releases one version under another tag.
+          versions=$(printf '%s\n' dist/*.apk | sed -nE 's|.*/jitterentropy-([0-9][0-9A-Za-z.~]*-r[0-9]+)-.*\.apk$|\1|p' | sort -u)
+          if [ -z "$versions" ] || [ "$(printf '%s\n' "$versions" | wc -l)" -ne 1 ]; then
+            echo "expected exactly one package version in dist/, found: ${versions:-none}" >&2
+            exit 1
+          fi
+          version=$versions
+          if [ "$TAG" != "v$version" ] && [ "$ALLOW_TAG_MISMATCH" != "true" ]; then
+            echo "the tag $TAG does not match the package version $version" >&2
+            exit 1
+          fi
+
+          # Each build job left a marker saying whether it signed its packages.
+          apk_count=$(find dist -maxdepth 1 -name '*.apk' | wc -l)
+          marker_count=$(find dist -maxdepth 1 -name 'SIGNED-*' | wc -l)
+          states=$(cat dist/SIGNED-* 2>/dev/null | sort -u | tr '\n' ' ' || true)
+          if [ "$apk_count" -eq 0 ] || [ "$marker_count" -ne "$apk_count" ] || { [ "$states" != "yes " ] && [ "$states" != "no " ]; }; then
+            echo "cannot tell whether the packages are signed: $apk_count packages, $marker_count markers saying '${states:-nothing}'. Re-run the whole workflow." >&2
+            exit 1
+          fi
+          if [ "$states" = "yes " ]; then
+            signature="signed; the public key has to be installed on the target, in /etc/apk/keys/"
           else
             signature="not signed; install them with --allow-untrusted"
           fi
+
           {
             echo "jitterentropy-rngd $version for OpenWrt ${OPENWRT_VERSION%.*}, built by GitHub Actions from tag \`$TAG\` (commit \`$COMMIT\`) with the official OpenWrt ${OPENWRT_VERSION} SDKs."
+            if [ "$TAG" != "v$version" ]; then
+              echo
+              echo "The name of the tag differs from the version of the package."
+            fi
             echo
             echo "The checksums are in the \`SHA256SUMS\` file. The packages are $signature."
             echo
@@ -166,15 +216,34 @@ jobs:
           } > notes.md
           cat notes.md
 
-          if gh release view "$TAG" --json isDraft --jq .isDraft > state 2>/dev/null; then
-            if [ "$(cat state)" != "true" ]; then
-              echo "The release for $TAG is already published; its assets are left untouched." >&2
-              exit 1
-            fi
-            # A re-run on the same tag: replace the assets, keep the notes as edited.
-            gh release upload "$TAG" dist/*.apk dist/SHA256SUMS --clobber
+          if state=$(gh release view "$TAG" --json isDraft --jq .isDraft 2>"$RUNNER_TEMP/gh-error"); then
+            release_state=$state
+          elif grep -q 'release not found' "$RUNNER_TEMP/gh-error"; then
+            release_state=absent
           else
+            echo "cannot look up the release for $TAG:" >&2
+            cat "$RUNNER_TEMP/gh-error" >&2
+            exit 1
+          fi
+
+          case "$release_state" in
+          absent)
             gh release create "$TAG" --verify-tag --draft \
               --title "jitterentropy $version (OpenWrt ${OPENWRT_VERSION%.*})" \
               --notes-file notes.md dist/*.apk dist/SHA256SUMS
-          fi
+            ;;
+          true)
+            # A re-run on the same tag: replace the assets, keep the notes as edited.
+            # Assets of an earlier package version are removed as well. A release
+            # published by hand in the moment between the check and the upload
+            # would get its assets replaced; the window is about a second.
+            for asset in $(gh release view "$TAG" --json assets --jq '.assets[].name'); do
+              gh release delete-asset "$TAG" "$asset" --yes
+            done
+            gh release upload "$TAG" dist/*.apk dist/SHA256SUMS
+            ;;
+          *)
+            echo "The release for $TAG is already published; its assets are left untouched." >&2
+            exit 1
+            ;;
+          esac
