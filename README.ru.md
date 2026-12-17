@@ -79,6 +79,8 @@ scripts/build-package.sh --sdk /path/to/sdk --out dist
 
 В GitHub Actions тот же скрипт собирает пакеты для перечисленных выше архитектур.
 
+Для SDK нужны обычные инструменты сборки OpenWrt на хосте. В Ubuntu workflow устанавливает `build-essential gawk libncurses-dev zlib1g-dev zstd file rsync gettext unzip bzip2 wget which`.
+
 Полученный `.apk` устанавливается так:
 
 ```sh

@@ -79,6 +79,8 @@ scripts/build-package.sh --sdk /path/to/sdk --out dist
 
 GitHub Actions runs the same script for the architectures listed above.
 
+The SDK needs the usual OpenWrt build tools on the host. On Ubuntu the workflow installs `build-essential gawk libncurses-dev zlib1g-dev zstd file rsync gettext unzip bzip2 wget which`.
+
 The resulting `.apk` is installed with:
 
 ```sh
