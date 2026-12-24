@@ -12,7 +12,13 @@
 
 ### Готовые пакеты
 
-Скачайте подходящий `.apk` из [релиза v1.3.2-r2](https://github.com/bardimnik/openwrt-jitterentropy/releases/tag/v1.3.2-r2). Контрольные суммы SHA256 лежат в файле `SHA256SUMS`, приложенном к релизу. Пакеты не подписаны, поэтому устанавливайте их с `--allow-untrusted`.
+Скачайте подходящий `.apk` из [релиза v1.3.2-r2](https://github.com/bardimnik/openwrt-jitterentropy/releases/tag/v1.3.2-r2). Контрольные суммы SHA256 лежат в файле `SHA256SUMS`, приложенном к релизу.
+
+Пакеты подписаны ключом `keys/jitterentropy-bardimnik.pem`. Исключение — релизы v1.3.2-r1 и v1.3.2-r2: они не подписаны, для них нужен `--allow-untrusted`. Чтобы `apk` ставил подписанные пакеты без этой опции, сначала скопируйте открытый ключ на устройство:
+
+```sh
+scp keys/jitterentropy-bardimnik.pem root@<router>:/etc/apk/keys/
+```
 
 ### Переносимость
 
@@ -89,7 +95,14 @@ apk add --allow-untrusted jitterentropy-1.3.2-r2-x86_64.apk
 /etc/init.d/jitterentropy start
 ```
 
-Замените `-x86_64` на суффикс архитектуры вашего target (`aarch64_cortex-a53`, `arm_cortex-a15_neon-vfpv4`, `mipsel_24kc`, ...).
+Замените `-x86_64` на суффикс архитектуры вашего target (`aarch64_cortex-a53`, `arm_cortex-a15_neon-vfpv4`, `mipsel_24kc`, ...). Опция `--allow-untrusted` нужна только потому, что пример ставит неподписанный пакет v1.3.2-r2.
+
+## Лицензирование
+
+- Сам `jitterentropy-rngd` в репозиторий не входит: сборка скачивает его отдельно. Автор права — Stephan Mueller, Copyright (C) 2017 - 2026. Программа распространяется по лицензии BSD, с правом выбрать вместо неё GPL-2.0. Полный текст уведомления лежит в [licenses/jitterentropy-rngd/COPYING](licenses/jitterentropy-rngd/COPYING). Готовые пакеты распространяются на условиях BSD, и каждый релиз сопровождается этим уведомлением.
+- Файлы руководства в `utils/jitterentropy/files/` несут собственное разрешение в заголовках; русский перевод сохраняет его.
+- Файлы, созданные в этом форке (`.github/workflows/build.yml`, `scripts/`, эти README), распространяются по [BSD-3-Clause](LICENSE). Изменения, внесённые в форке в файлы из следующего пункта, предлагаются на той же лицензии.
+- `utils/jitterentropy/Makefile` и `utils/jitterentropy/files/jitterentropy.init` взяты из [stoickish/openwrt-jitterentropy](https://github.com/stoickish/openwrt-jitterentropy), где лицензия не объявлена.
 
 ## Ссылки
 

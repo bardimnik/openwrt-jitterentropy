@@ -12,7 +12,13 @@ An OpenWrt package that adds the [JitterEntropy RNG](https://github.com/smueller
 
 ### Prebuilt packages
 
-Download the matching `.apk` from the [v1.3.2-r2 release](https://github.com/bardimnik/openwrt-jitterentropy/releases/tag/v1.3.2-r2). The SHA256 checksums are in the `SHA256SUMS` file attached to the release. The packages are not signed, so install them with `--allow-untrusted`.
+Download the matching `.apk` from the [v1.3.2-r2 release](https://github.com/bardimnik/openwrt-jitterentropy/releases/tag/v1.3.2-r2). The SHA256 checksums are in the `SHA256SUMS` file attached to the release.
+
+The packages are signed with the key `keys/jitterentropy-bardimnik.pem`. The releases v1.3.2-r1 and v1.3.2-r2 are the exception: they are not signed and need `--allow-untrusted`. For signed packages, copy the public key to the target first; `apk` then installs them without that option:
+
+```sh
+scp keys/jitterentropy-bardimnik.pem root@<router>:/etc/apk/keys/
+```
 
 ### Portability
 
@@ -89,7 +95,14 @@ apk add --allow-untrusted jitterentropy-1.3.2-r2-x86_64.apk
 /etc/init.d/jitterentropy start
 ```
 
-Replace `-x86_64` with the arch suffix of your target (`aarch64_cortex-a53`, `arm_cortex-a15_neon-vfpv4`, `mipsel_24kc`, ...).
+Replace `-x86_64` with the arch suffix of your target (`aarch64_cortex-a53`, `arm_cortex-a15_neon-vfpv4`, `mipsel_24kc`, ...). `--allow-untrusted` is needed only because this example installs the unsigned v1.3.2-r2 package.
+
+## Licensing
+
+- `jitterentropy-rngd` itself is not part of this repository: the build downloads it. It is Copyright (C) 2017 - 2026 Stephan Mueller and is licensed under the BSD license, with the option to distribute it under GPL-2.0 instead. The full notice is kept in [licenses/jitterentropy-rngd/COPYING](licenses/jitterentropy-rngd/COPYING). The prebuilt packages are distributed under the BSD terms, and every release carries that notice.
+- The man pages in `utils/jitterentropy/files/` carry their own permission notice in their headers; the Russian translation keeps it.
+- The files created in this fork (`.github/workflows/build.yml`, `scripts/`, these README files) are licensed under [BSD-3-Clause](LICENSE). The changes made in this fork to the files named below are offered under the same license.
+- `utils/jitterentropy/Makefile` and `utils/jitterentropy/files/jitterentropy.init` come from [stoickish/openwrt-jitterentropy](https://github.com/stoickish/openwrt-jitterentropy), which does not declare a license.
 
 ## References
 
