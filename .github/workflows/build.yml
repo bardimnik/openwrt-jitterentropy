@@ -162,6 +162,15 @@ jobs:
     env:
       ALLOW_TAG_MISMATCH: ${{ inputs.allow_tag_mismatch }}
     steps:
+      # Only the license notice of the program and the public signing key are
+      # needed from the repository: they travel with the packages.
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            licenses/jitterentropy-rngd
+            keys
+
       - uses: actions/download-artifact@v8
         with:
           name: jitterentropy-packages
@@ -197,11 +206,20 @@ jobs:
             echo "cannot tell whether the packages are signed: $apk_count packages, $marker_count markers saying '${states:-nothing}'. Re-run the whole workflow." >&2
             exit 1
           fi
+          # Everything that goes into the release. A signed release also carries
+          # the public key, so that the target can be given it.
+          assets=(dist/*.apk dist/SHA256SUMS dist/jitterentropy-rngd-COPYING dist/jitterentropy-rngd-COPYING.bsd)
           if [ "$states" = "yes " ]; then
-            signature="signed; the public key has to be installed on the target, in /etc/apk/keys/"
+            cp keys/jitterentropy-bardimnik.pem dist/
+            assets+=(dist/jitterentropy-bardimnik.pem)
+            signature="signed with the key \`jitterentropy-bardimnik.pem\`. It is attached to this release and kept in this repository under \`keys/\`; copy it to \`/etc/apk/keys/\` on the target"
           else
             signature="not signed; install them with --allow-untrusted"
           fi
+
+          # The license notice of the program travels with the packages.
+          cp licenses/jitterentropy-rngd/COPYING dist/jitterentropy-rngd-COPYING
+          cp licenses/jitterentropy-rngd/COPYING.bsd dist/jitterentropy-rngd-COPYING.bsd
 
           {
             echo "jitterentropy-rngd $version for OpenWrt ${OPENWRT_VERSION%.*}, built by GitHub Actions from tag \`$TAG\` (commit \`$COMMIT\`) with the official OpenWrt ${OPENWRT_VERSION} SDKs."
@@ -211,6 +229,8 @@ jobs:
             fi
             echo
             echo "The checksums are in the \`SHA256SUMS\` file. The packages are $signature."
+            echo
+            echo "jitterentropy-rngd is Copyright (C) 2017 - 2026, Stephan Mueller, and is distributed under the BSD license. The notice is attached as \`jitterentropy-rngd-COPYING\`."
             echo
             echo "This workflow does not test the packages on hardware."
           } > notes.md
@@ -230,7 +250,7 @@ jobs:
           absent)
             gh release create "$TAG" --verify-tag --draft \
               --title "jitterentropy $version (OpenWrt ${OPENWRT_VERSION%.*})" \
-              --notes-file notes.md dist/*.apk dist/SHA256SUMS
+              --notes-file notes.md "${assets[@]}"
             ;;
           true)
             # A re-run on the same tag: replace the assets, keep the notes as edited.
@@ -240,7 +260,7 @@ jobs:
             for asset in $(gh release view "$TAG" --json assets --jq '.assets[].name'); do
               gh release delete-asset "$TAG" "$asset" --yes
             done
-            gh release upload "$TAG" dist/*.apk dist/SHA256SUMS
+            gh release upload "$TAG" "${assets[@]}"
             ;;
           *)
             echo "The release for $TAG is already published; its assets are left untouched." >&2
